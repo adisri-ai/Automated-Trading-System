@@ -1,10 +1,13 @@
 # delta_selector.py
-import time
+from utils.logger import logger
 
 
 class DeltaSelector:
-    def __init__(self , broker):
+    MAX_REST_PROBES = 5      # bound on blocking REST calls made while a tick is being processed
+
+    def __init__(self, broker=None):
         self.broker = broker
+
     @staticmethod
     def _best_by_target(
         candidates,
@@ -123,31 +126,34 @@ class DeltaSelector:
             )
         )
 
+        probes = 0
         for option in candidates:
 
-            response = self.broker.ltpData(
-                exchange="NFO",
-                tradingsymbol=option["symbol"],
-                symboltoken=option["token"]
-            )
+            # 1) websocket price already in memory: zero network latency
+            if market_data and market_data.get(str(option["token"])):
+                return option
 
-            data = response.get("data")
-
-            if not data:
+            # 2) bounded REST fallback. The original made one blocking REST call per candidate, sequentially, with
+            #    no bound, on the tick path; and evaluated float(None) BEFORE its None check (dead branch + sleep).
+            if self.broker is None or probes >= self.MAX_REST_PROBES:
+                continue
+            probes += 1
+            try:
+                response = self.broker.ltpData(
+                    exchange="NFO",
+                    tradingsymbol=option["symbol"],
+                    symboltoken=option["token"]
+                )
+            except Exception as e:
+                logger.warning(f"ltpData failed for {option['symbol']}: {e}")
                 continue
 
-            ltp_value = float(
-                data["ltp"]
-            )
-
-            if ltp_value is None:
-                time.sleep(1)
+            data = (response or {}).get("data")
+            if not data or data.get("ltp") in (None, ""):
                 continue
 
             return option
 
-        print(
-            "Could not find an option during sell redjustemnt"
-        )
+        logger.warning("Could not find an option during sell readjustment")
 
         return None

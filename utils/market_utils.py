@@ -3,16 +3,16 @@ import pytz
 
 import datetime
 from datetime import time as dt_time
-import win32com.client as win32
 from utils.logger import logger
 import pandas as pd
 import pickle
 
-def wait_until_920():
+def wait_until_920(stop_event=None):
 
     logger.info("Waiting until 9:20")
-    print("Waiting until 920...")
     while True:
+        if stop_event is not None and stop_event.is_set():
+            return False
 
         now = datetime.datetime.now(
             pytz.timezone("Asia/Kolkata")
@@ -23,7 +23,11 @@ def wait_until_920():
         if now >= dt_time(9, 30):
             return True
 
-        time.sleep(30)
+        # interruptible sleep: a Stop request is honoured immediately instead of after up to 30 s
+        if stop_event is not None:
+            stop_event.wait(30)
+        else:
+            time.sleep(30)
 
 def get_previous_session_price(smart_api , token):
     today = datetime.date.today()
@@ -95,6 +99,7 @@ def initialize_day(smart_api):
     VIX_TOKEN = 99926017
     VIX_SYMBOL = "INDIA VIX"
     VIX_COLUMN = "Z"
+    import win32com.client as win32      # lazy: Windows-only; importing it at module level broke every import on Linux/Docker
     excel = win32.Dispatch("Excel.Application")
 
     excel.Visible = False

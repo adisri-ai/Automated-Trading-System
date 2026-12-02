@@ -37,7 +37,16 @@ from streamlit_autorefresh import st_autorefresh
 # GLOBAL CONTROL FLAG
 # ============================================
 
-STOP_EVENT = threading.Event()
+# Streamlit re-executes this whole script on EVERY interaction.  A module-level `threading.Event()` is therefore
+# re-created per rerun: the trading thread keeps the OLD event while the Stop button sets a NEW one => Stop does nothing.
+# A cache_resource object lives once per server PROCESS, survives reruns and is shared by every browser session.
+@st.cache_resource
+def _process_runtime():
+    return {"stop": threading.Event(), "lock": threading.Lock(), "thread": None}
+
+
+_RT = _process_runtime()
+STOP_EVENT = _RT["stop"]
 st.set_page_config(
         page_title="Nifty Calendar Strategy",
         layout="wide"
@@ -247,9 +256,11 @@ if page=="📈 Trading Dashboard":
 
             websocket_manager.connect()
 
-            while not STOP_EVENT.is_set():
+            while True:
 
-                if STOP_EVENT.is_set():
+                # Event.wait sleeps in the kernel (the original loop spun a CPU core) and, unlike the old
+                # `while not is_set()` + inner `if is_set()`, makes the manual-stop branch below reachable.
+                if STOP_EVENT.wait(0.5):
 
                     print(
                         "Manual stop requested"
@@ -304,34 +315,32 @@ if page=="📈 Trading Dashboard":
         type="primary"
     ):
 
-        if st.session_state.running:
+        # Guard on the PROCESS-wide thread, not on st.session_state (which is per browser tab: a second tab saw
+        # running=False and started a second trading system on the same account).
+        with _RT["lock"]:
+            _t = _RT["thread"]
+            _already = _t is not None and _t.is_alive()
+            if not _already:
+                STOP_EVENT.clear()
+                trading_thread = threading.Thread(
+                    target=run_trading_loop,
+                    args=(
+                        st.session_state.api_key,
+                        st.session_state.client_code,
+                        st.session_state.pin,
+                        st.session_state.totp_secret
+                    ),
+                    daemon=True
+                )
+                trading_thread.start()
+                _RT["thread"] = trading_thread
+                st.session_state.trading_thread = trading_thread
+                st.session_state.running = True
 
+        if _already:
             st.warning(
                 "System already running"
             )
-
-        else:
-
-            STOP_EVENT.clear()
-
-            trading_thread = threading.Thread(
-                target=run_trading_loop,
-                args=(
-                    st.session_state.api_key,
-                    st.session_state.client_code,
-                    st.session_state.pin,
-                    st.session_state.totp_secret
-                ),
-                daemon=True
-            )
-
-            trading_thread.start()
-
-            st.session_state.trading_thread = (
-                trading_thread
-            )
-
-            st.session_state.running = True
 
             st.success(
                 "Trading system started"

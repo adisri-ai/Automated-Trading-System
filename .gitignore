@@ -1,0 +1,13 @@
+# secrets / local config
+config/settings.py
+.env
+# runtime state - never commit
+state/
+positions.json
+positions.json.prev
+*.lock
+logs/
+cache/
+__pycache__/
+*.pyc
+.pytest_cache/

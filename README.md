@@ -307,3 +307,13 @@ Always test thoroughly in a paper trading or controlled environment before deplo
 GitHub: https://github.com/a_code_sri
 
 ---
+
+
+## Concurrency, crash recovery and low-latency design
+
+See [`docs/DESIGN.md`](docs/DESIGN.md) (architecture, bug catalogue with evidence, recovery protocol, strategy contract,
+known limitations) and [`docs/OS_CONCEPTS.md`](docs/OS_CONCEPTS.md).
+
+    pip install pytest
+    python -m pytest tests                      # unit/property/integration + real kill -9 crash tests (~100 s)
+    python benchmarks/bench_hot_path.py         # reproduce the latency numbers on your machine

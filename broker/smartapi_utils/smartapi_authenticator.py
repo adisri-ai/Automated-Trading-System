@@ -1,33 +1,57 @@
-from SmartApi import SmartConnect
-import pyotp
-import config.settings as cf
-class SmartApiClient:
+import threading
 
-    def __init__(self):
-        print("Connecting api key")
-        self.smart = SmartConnect(api_key=cf.API_KEY)
-        print("Api key connected")
+import pyotp
+from SmartApi import SmartConnect
+
+import config.settings as cf
+
+
+class LoginError(RuntimeError):
+    pass
+
+
+class SmartApiClient:
+    """SmartAPI session holder.
+
+    Fixed vs original:
+      * tokens were written to module-level `global`s, so self.authToken_trading / self.session stayed None and any
+        consumer reading `client.session['data']['jwtToken']` raised TypeError.
+      * login() returned False on failure and callers went on to use it; it now raises LoginError.
+      * login/relogin are serialised so a reconnect-triggered relogin cannot race a manual one.
+    """
+
+    def __init__(self, api_key=None, client_code=None, pin=None, totp_secret=None, timeout=None):
+        self._api_key = api_key or cf.API_KEY
+        self._client_code = client_code or cf.CLIENT_CODE
+        self._pin = pin or cf.PASSWORD
+        self._totp_secret = totp_secret or cf.TOTP_SECRET
+        # SDK default timeout is 7 s; an order call that hangs that long is the dominant tail-latency source.
+        self.smart = SmartConnect(api_key=self._api_key, timeout=timeout or getattr(cf, "REQUEST_TIMEOUT", 4))
         self.session = None
-        self.authToken_trading, self.feedToken_trading, self.refreshToken_trading = None, None, None
+        self.authToken_trading = self.feedToken_trading = self.refreshToken_trading = None
+        self._lock = threading.Lock()
 
     def login(self):
-        global authToken_trading, feedToken_trading, refreshToken_trading
-        try:
-            token = cf.TOTP_SECRET
-            username = cf.CLIENT_CODE
-            pwd = cf.PASSWORD
-            totp = pyotp.TOTP(token).now()
-            data = self.smart.generateSession(username, pwd, totp)
-            if not data['status']:
-                print("Trading login failed")
-                return False
-            authToken_trading = data['data']['jwtToken']
-            refreshToken_trading = data['data']['refreshToken']
-            feedToken_trading = self.smart.getfeedToken()
-            print("Trading API login successful")
+        with self._lock:
+            totp = pyotp.TOTP(self._totp_secret).now()
+            data = self.smart.generateSession(self._client_code, self._pin, totp)
+            if not data or not data.get("status"):
+                raise LoginError(f"SmartAPI login failed: {(data or {}).get('message')}")
+            self.session = data
+            self.authToken_trading = data["data"]["jwtToken"]
+            self.refreshToken_trading = data["data"]["refreshToken"]
+            self.feedToken_trading = self.smart.getfeedToken()
             return self.smart
-        except Exception as e:
-            print("Trading login error:", e)
-            return False
-    def terminateSession(self): 
-        self.smart.terminateSession(cf.CLIENT_CODE)
+
+    relogin = login
+
+    def credentials(self):
+        """(auth_token, api_key, client_code, feed_token) - what SmartWebSocketV2 needs."""
+        return self.authToken_trading, self._api_key, self._client_code, self.feedToken_trading
+
+    @property
+    def client_code(self):
+        return self._client_code
+
+    def terminateSession(self):
+        self.smart.terminateSession(self._client_code)
