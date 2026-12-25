@@ -1,0 +1,1 @@
+savedcmd_/root/documents/Automated-Trading-System/kernel_mod/trading_shm.mod := printf '%s\n'   trading_shm.o | awk '!x[$$0]++ { print("/root/documents/Automated-Trading-System/kernel_mod/"$$0) }' > /root/documents/Automated-Trading-System/kernel_mod/trading_shm.mod

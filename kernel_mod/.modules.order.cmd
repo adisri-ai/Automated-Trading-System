@@ -1,0 +1,1 @@
+savedcmd_/root/documents/Automated-Trading-System/kernel_mod/modules.order := {   echo /root/documents/Automated-Trading-System/kernel_mod/trading_shm.o; :; } > /root/documents/Automated-Trading-System/kernel_mod/modules.order
