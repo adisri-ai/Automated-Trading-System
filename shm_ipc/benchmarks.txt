@@ -1,0 +1,53 @@
+=== Environment ===
+Kernel: 6.6.87.2-microsoft-standard-WSL2
+CPU cores: 8
+Compiler: g++ (Ubuntu 9.4.0-1ubuntu1~20.04.2) 9.4.0
+Python: Python 3.8.10
+Timestamp: 2026-12-25T21:40:34+05:30
+
+=== 1. C++ -> POSIX /dev/shm -> C++ (UNPINNED) ===
+[Producer] Ready. Sending 1,000,000 ticks...
+[Producer] Done sending 1000000 ticks.
+[Consumer] Listening...
+[Consumer] Received 1000000 ticks!
+  p50  latency: 59949 ns
+  p99  latency: 128247 ns
+  p99.9 latency: 186979 ns
+
+=== 2. C++ -> POSIX /dev/shm -> C++ (PINNED cores 0,1) ===
+[Producer] Ready. Sending 1,000,000 ticks...
+[Producer] Done sending 1000000 ticks.
+[Consumer] Listening...
+[Consumer] Received 1000000 ticks!
+  p50  latency: 69698 ns
+  p99  latency: 135293 ns
+  p99.9 latency: 670227 ns
+
+=== 3. C++ -> /dev/trading_shm (kmod) -> C++ (UNPINNED) ===
+[Producer-KMOD] Ready on /dev/trading_shm. Sending 1,000,000 ticks...
+[Producer-KMOD] Done sending 1000000 ticks.
+[Consumer-KMOD] Listening on /dev/trading_shm...
+[Consumer-KMOD] Received 1000000 ticks!
+  p50   latency: 51999 ns
+  p99   latency: 111849 ns
+  p99.9 latency: 245070 ns
+
+=== 4. C++ -> /dev/trading_shm (kmod) -> C++ (PINNED cores 0,1) ===
+[Producer-KMOD] Ready on /dev/trading_shm. Sending 1,000,000 ticks...
+[Producer-KMOD] Done sending 1000000 ticks.
+[Consumer-KMOD] Listening on /dev/trading_shm...
+[Consumer-KMOD] Received 1000000 ticks!
+  p50   latency: 30503 ns
+  p99   latency: 113021 ns
+  p99.9 latency: 645775 ns
+
+=== 5. C++ -> /dev/trading_shm (kmod) -> Python (PINNED cores 0,1) ===
+[Producer-KMOD] Ready on /dev/trading_shm. Sending 1,000,000 ticks...
+[Producer-KMOD] Done sending 1000000 ticks.
+[Python] Connected to /dev/trading_shm (tick size: 32 bytes, total: 32896 bytes)
+[Python] Received 1,000,000 ticks in 1.265s (790,375 ticks/sec)
+[Python] Last tick: {'timestamp_ns': 9704910411690, 'symbol_id': 1, 'quantity': 50, 'price': 24500.0, 'sequence': 1000000}
+
+=== 6. Kernel Module Verification ===
+trading_shm            12288  0
+crw------- 1 root root 240, 0 Dec 25 21:31 /dev/trading_shm
